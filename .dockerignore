@@ -1,0 +1,7 @@
+__pycache__
+*.pyc
+simulador/simulador.db
+.venv
+venv
+.git
+.claude
