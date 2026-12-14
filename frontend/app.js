@@ -37,6 +37,7 @@ function codigo(prefijo, numero) {
 async function api(path, opciones = {}) {
   const respuesta = await fetch(API + path, {
     headers: { "Content-Type": "application/json", "X-API-Key": API_KEY },
+    cache: "no-store", // nunca servir una respuesta vieja desde el caché HTTP del navegador
     ...opciones,
   });
   if (respuesta.status === 404) return null;
@@ -47,10 +48,6 @@ async function api(path, opciones = {}) {
 function mostrarMensaje(contenedorId, texto, tipo = "info") {
   const el = document.getElementById(contenedorId);
   el.innerHTML = `<div class="mensaje mensaje-${tipo}">${texto}</div>`;
-}
-
-function limpiarMensaje(contenedorId) {
-  document.getElementById(contenedorId).innerHTML = "";
 }
 
 // ---------------------------------------------------------------------------
@@ -65,69 +62,61 @@ async function actualizarEncabezado() {
 }
 
 // ---------------------------------------------------------------------------
-// Construye las 4 tablas (citas, diagnósticos, fórmulas, actas) a partir del
-// historial anidado, igual que hace la app de Streamlit.
+// Formatea para mostrar las 4 listas que el backend YA manda aplanadas y con
+// códigos (/historial/simple). Aquí solo se humanizan etiquetas para la tabla
+// (estados legibles, fechas más recientes primero) — el aplanado y las
+// referencias cruzadas entre citas/diagnósticos/fórmulas/actas ya los calculó
+// el servidor (api.py), no hay que recalcularlos aquí.
 // ---------------------------------------------------------------------------
 
-function construirTablas(historial) {
-  const citas = [], diagnosticos = [], formulas = [], actas = [];
+function porFechaDesc(a, b) {
+  return (a.Fecha + (a.Hora || "")).localeCompare(b.Fecha + (b.Hora || "")) * -1;
+}
 
-  for (const cita of historial) {
-    const codigoCita = codigo("CITA", cita.numero);
-    citas.push({
-      Código: codigoCita,
-      Fecha: cita.fecha,
-      Hora: cita.hora,
-      IPS: cita.ips_nombre,
-      Médico: cita.medico_nombre,
-      Especialidad: cita.especialidad,
-      Estado: ESTADOS_CITA_LEGIBLE[cita.estado] ?? cita.estado,
-    });
+function formatearCitas(citas) {
+  return citas.map((c) => ({
+    Código: c.codigo,
+    Fecha: c.fecha,
+    Hora: c.hora,
+    IPS: c.ips_nombre,
+    Médico: c.medico_nombre,
+    Especialidad: c.especialidad,
+    Estado: ESTADOS_CITA_LEGIBLE[c.estado] ?? c.estado,
+  })).sort(porFechaDesc);
+}
 
-    const diag = cita.diagnostico;
-    if (!diag) continue;
-    diagnosticos.push({
-      Código: codigo("DIAG", diag.numero),
-      Fecha: diag.fecha,
-      "CIE-10": diag.cie10,
-      Descripción: diag.descripcion,
-      Tipo: diag.tipo.charAt(0).toUpperCase() + diag.tipo.slice(1),
-      "Relacionado con antecedente": diag.relacionado_con_antecedente ? "Sí" : "No",
-      "Cita asociada": codigoCita,
-    });
+function formatearDiagnosticos(diagnosticos) {
+  return diagnosticos.map((d) => ({
+    Código: d.codigo,
+    Fecha: d.fecha,
+    "CIE-10": d.cie10,
+    Descripción: d.descripcion,
+    Tipo: d.tipo.charAt(0).toUpperCase() + d.tipo.slice(1),
+    "Relacionado con antecedente": d.relacionado_con_antecedente ? "Sí" : "No",
+    "Cita asociada": d.cita_codigo,
+  })).sort(porFechaDesc);
+}
 
-    const formula = diag.formula;
-    if (!formula) continue;
-    const codigoFormula = codigo("FORM", formula.numero);
-    const medicamentos = formula.medicamentos.map((m) => m.nombre).join(", ");
-    formulas.push({
-      Código: codigoFormula,
-      Fecha: formula.fecha,
-      Medicamentos: medicamentos,
-      Estado: ESTADOS_FORMULA_LEGIBLE[formula.estado] ?? formula.estado,
-      Vence: formula.fecha_vencimiento,
-      "Diagnóstico asociado": codigo("DIAG", diag.numero),
-    });
+function formatearFormulas(formulas) {
+  return formulas.map((f) => ({
+    Código: f.codigo,
+    Fecha: f.fecha,
+    Medicamentos: f.medicamentos.map((m) => m.nombre).join(", "),
+    Estado: ESTADOS_FORMULA_LEGIBLE[f.estado] ?? f.estado,
+    Vence: f.fecha_vencimiento,
+    "Diagnóstico asociado": f.diagnostico_codigo,
+  })).sort(porFechaDesc);
+}
 
-    const acta = formula.acta_entrega;
-    if (!acta) continue;
-    const entregados = acta.medicamentos_entregados.map((m) => m.nombre).join(", ");
-    actas.push({
-      Código: codigo("ACTA", acta.numero),
-      Fecha: acta.fecha,
-      Droguería: acta.drogueria_nombre,
-      "Tipo de entrega": ESTADOS_ACTA_LEGIBLE[acta.estado] ?? acta.estado,
-      "Medicamentos entregados": entregados,
-      "Fórmula asociada": codigoFormula,
-    });
-  }
-
-  const porFechaDesc = (a, b) => (a.Fecha + (a.Hora || "")).localeCompare(b.Fecha + (b.Hora || "")) * -1;
-  citas.sort(porFechaDesc);
-  diagnosticos.sort(porFechaDesc);
-  formulas.sort(porFechaDesc);
-  actas.sort(porFechaDesc);
-  return { citas, diagnosticos, formulas, actas };
+function formatearActas(actas) {
+  return actas.map((a) => ({
+    Código: a.codigo,
+    Fecha: a.fecha,
+    Droguería: a.drogueria_nombre,
+    "Tipo de entrega": ESTADOS_ACTA_LEGIBLE[a.estado] ?? a.estado,
+    "Medicamentos entregados": a.medicamentos_entregados.map((m) => m.nombre).join(", "),
+    "Fórmula asociada": a.formula_codigo,
+  })).sort(porFechaDesc);
 }
 
 // ---------------------------------------------------------------------------
@@ -207,8 +196,9 @@ async function cargarHistorial() {
     ultimoHistorial = null;
     return null;
   }
-  const datos = await api(`/simulador/pacientes/${documentoActual}/historial/simple`);
-  ultimoHistorial = datos ? datos.historial : null;
+  // Guarda la respuesta completa: historial anidado + las 4 listas ya planas
+  // (citas, diagnosticos, formulas, actas) que calculó el servidor.
+  ultimoHistorial = await api(`/simulador/pacientes/${documentoActual}/historial/simple`);
   return ultimoHistorial;
 }
 
@@ -243,12 +233,10 @@ function mostrarCitaPendiente(cita) {
 }
 
 async function cargarTablaCitas() {
-  const historial = ultimoHistorial ?? (await cargarHistorial());
-  if (!historial) return;
-  const { citas } = construirTablas(historial);
-  montarSeccionTabla("citas", citas, ["Estado", "Especialidad"]);
+  const datos = ultimoHistorial ?? (await cargarHistorial());
+  if (!datos) return;
+  montarSeccionTabla("citas", formatearCitas(datos.citas), ["Estado", "Especialidad"]);
 
-  const datos = await api(`/simulador/pacientes/${documentoActual}/historial/simple`);
   document.getElementById("json-simple").textContent = JSON.stringify(datos.historial, null, 2);
   const bundle = await api(`/simulador/pacientes/${documentoActual}/historial`);
   document.getElementById("json-fhir").textContent = JSON.stringify(bundle, null, 2);
@@ -266,10 +254,9 @@ async function refrescarPestañaCitas() {
 
 async function refrescarPestañaDiagnosticos() {
   if (!documentoActual) return;
-  const historial = ultimoHistorial ?? (await cargarHistorial());
-  if (!historial) return;
-  const { diagnosticos } = construirTablas(historial);
-  montarSeccionTabla("diagnosticos", diagnosticos, ["Tipo"]);
+  const datos = ultimoHistorial ?? (await cargarHistorial());
+  if (!datos) return;
+  montarSeccionTabla("diagnosticos", formatearDiagnosticos(datos.diagnosticos), ["Tipo"]);
 }
 
 // ---------------------------------------------------------------------------
@@ -310,6 +297,7 @@ async function refrescarListaFormulasPendientes() {
         body: JSON.stringify({ documento: documentoActual, fecha }),
       });
       mostrarMensaje("mensaje-reclamo-azar", resultado.mensaje, resultado.ok ? "exito" : "error");
+      ultimoHistorial = null; // los datos cambiaron: invalida el caché antes de refrescar
       await refrescarPestañaFormulas();
     };
   });
@@ -317,10 +305,9 @@ async function refrescarListaFormulasPendientes() {
 
 async function refrescarPestañaFormulas() {
   if (!documentoActual) return;
-  const historial = ultimoHistorial ?? (await cargarHistorial());
-  if (historial) {
-    const { formulas } = construirTablas(historial);
-    montarSeccionTabla("formulas", formulas, ["Estado"]);
+  const datos = ultimoHistorial ?? (await cargarHistorial());
+  if (datos) {
+    montarSeccionTabla("formulas", formatearFormulas(datos.formulas), ["Estado"]);
   }
   await refrescarListaFormulasPendientes();
 }
@@ -331,11 +318,18 @@ async function refrescarPestañaFormulas() {
 
 async function refrescarPestañaActas() {
   if (!documentoActual) return;
-  const historial = ultimoHistorial ?? (await cargarHistorial());
-  if (!historial) return;
-  const { actas } = construirTablas(historial);
-  montarSeccionTabla("actas", actas, ["Tipo de entrega"]);
+  const datos = ultimoHistorial ?? (await cargarHistorial());
+  if (!datos) return;
+  montarSeccionTabla("actas", formatearActas(datos.actas), ["Tipo de entrega"]);
 }
+
+document.getElementById("btn-recargar-actas").onclick = async () => {
+  const boton = document.getElementById("btn-recargar-actas");
+  boton.classList.add("girando");
+  ultimoHistorial = null; // fuerza traer datos frescos, sin importar el caché
+  await refrescarPestañaActas();
+  setTimeout(() => boton.classList.remove("girando"), 500);
+};
 
 // ---------------------------------------------------------------------------
 // PESTAÑA: LIMPIAR
@@ -450,6 +444,7 @@ async function confirmarAsistencia(asistio) {
     mostrarMensaje("mensaje-cita", "Cita marcada como NO ASISTIÓ. No se generó diagnóstico ni fórmula.", "info");
   }
   tarjeta.classList.add("oculto");
+  ultimoHistorial = null; // los datos cambiaron: invalida el caché antes de refrescar
   await actualizarEstadoPaciente();
   await actualizarEncabezado();
   await refrescarPestañaCitas();
@@ -463,6 +458,7 @@ document.getElementById("btn-avanzar-azar").onclick = async () => {
   mostrarMensaje("mensaje-avance", "Generando 5 avances...", "info");
   await api(`/simulador/pacientes/${documentoActual}/avanzar?veces=5`, { method: "POST" });
   mostrarMensaje("mensaje-avance", `Se generaron 5 avances al azar para el documento ${documentoActual}.`, "exito");
+  ultimoHistorial = null; // los datos cambiaron: invalida el caché antes de refrescar
   await actualizarEstadoPaciente();
   await actualizarEncabezado();
   await refrescarPestañaCitas();
@@ -480,6 +476,7 @@ document.getElementById("btn-reclamar-azar").onclick = async () => {
     `Se reclamaron ${resultado.reclamadas} fórmula(s) al azar en la fecha ${resultado.fecha}.`,
     "exito"
   );
+  ultimoHistorial = null; // los datos cambiaron: invalida el caché antes de refrescar
   await refrescarPestañaFormulas();
 };
 
@@ -499,7 +496,10 @@ document.getElementById("btn-borrar").onclick = async () => {
   mostrarMensaje("mensaje-borrar", `Datos del documento ${doc} eliminados correctamente.`, "exito");
   document.getElementById("check-confirmar-borrar").checked = false;
   document.getElementById("btn-borrar").disabled = true;
-  if (doc === documentoActual) await actualizarEstadoPaciente();
+  if (doc === documentoActual) {
+    ultimoHistorial = null; // se borró el documento que estaba en caché
+    await actualizarEstadoPaciente();
+  }
   await actualizarEncabezado();
   await refrescarPestañaLimpiar();
 };

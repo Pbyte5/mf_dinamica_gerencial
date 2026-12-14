@@ -8,25 +8,33 @@
 </head>
 <body>
   <header class="encabezado">
-    <h1>Simulador — Cita / Diagnóstico / Fórmula / Acta de entrega</h1>
-    <p class="subtitulo">
-      Herramienta de apoyo para generar datos de prueba realistas.
-      No es parte de la app final, solo alimenta de datos al equipo de desarrollo.
-    </p>
+    <h1>Simulador de atención en salud</h1>
+    <p class="subtitulo">Datos de prueba para el equipo — no es parte de la app final.</p>
+
     <div class="metricas">
       <div class="metrica">
-        <span class="metrica-etiqueta">Fecha del reloj simulado</span>
+        <span class="metrica-etiqueta">Reloj simulado</span>
         <span class="metrica-valor" id="metrica-reloj">—</span>
       </div>
       <div class="metrica">
-        <span class="metrica-etiqueta">Pacientes generados</span>
+        <span class="metrica-etiqueta">Pacientes</span>
         <span class="metrica-valor" id="metrica-pacientes">—</span>
       </div>
     </div>
+
+    <details class="guia">
+      <summary>Guía rápida</summary>
+      <ol>
+        <li>Escribe una cédula abajo — se comparte entre todas las pestañas.</li>
+        <li>El flujo: <strong>Cita → Diagnóstico → Fórmula → Acta</strong>. Cada etapa nace de la anterior.</li>
+        <li>En <strong>Citas</strong> y <strong>Fórmulas</strong>, el botón de color es la acción principal (control manual); "Población rápida" genera varias al azar, útil solo para poblar pruebas.</li>
+        <li><strong>Diagnósticos</strong> y <strong>Actas</strong> son de solo consulta — se generan solas desde Citas y Fórmulas.</li>
+      </ol>
+    </details>
   </header>
 
   <section class="documento-global">
-    <label for="input-documento">Número de documento (cédula) — se usa en todas las pestañas de abajo</label>
+    <label for="input-documento">Cédula del paciente</label>
     <input type="text" id="input-documento" placeholder="Ej. 123456789" autocomplete="off" />
     <p class="caption" id="estado-paciente"></p>
   </section>
@@ -35,24 +43,18 @@
     <button class="tab-btn activa" data-tab="citas">Citas</button>
     <button class="tab-btn" data-tab="diagnosticos">Diagnósticos</button>
     <button class="tab-btn" data-tab="formulas">Fórmulas</button>
-    <button class="tab-btn" data-tab="actas">Actas y reclamos</button>
+    <button class="tab-btn" data-tab="actas">Actas</button>
     <button class="tab-btn" data-tab="limpiar">Limpiar</button>
   </nav>
 
   <!-- PESTAÑA: CITAS -->
   <section class="tab-panel activa" id="panel-citas">
-    <h2>Citas</h2>
-
     <div class="bloque">
-      <h3>Generar una cita (una por una)</h3>
-      <p class="caption">
-        La forma principal de usar el simulador: creas una cita puntual y decides tú si el
-        paciente asistió o no, en vez de dejarlo al azar.
-      </p>
-      <button class="btn btn-primario" id="btn-generar-cita">Generar cita nueva</button>
+      <h3>Nueva cita</h3>
+      <button class="btn btn-primario" id="btn-generar-cita">Generar cita</button>
 
       <div id="bloque-citas-existentes" class="oculto">
-        <p class="caption">O elige una cita que ya estaba programada y decide tú su resultado.</p>
+        <p class="caption">O retoma una cita ya programada:</p>
         <div class="fila">
           <select id="select-citas-existentes"></select>
           <button class="btn" id="btn-usar-cita">Usar esta cita</button>
@@ -61,36 +63,31 @@
 
       <div id="tarjeta-cita-pendiente" class="tarjeta oculto">
         <p id="texto-cita-pendiente"></p>
-        <p>¿El paciente asistió a esta cita?</p>
+        <p class="pregunta">¿El paciente asistió?</p>
         <div class="fila">
-          <button class="btn btn-primario" id="btn-asistio">Sí, asistió</button>
-          <button class="btn" id="btn-no-asistio">No asistió</button>
+          <button class="btn btn-primario" id="btn-asistio">Asistió</button>
+          <button class="btn btn-sutil" id="btn-no-asistio">No asistió</button>
         </div>
       </div>
       <div id="mensaje-cita"></div>
     </div>
 
-    <div class="bloque">
-      <h3>Población rápida (opcional): citas al azar</h3>
-      <p class="caption">
-        Para poblar rápido sin decidir cada caso: avanza el reloj 5 veces seguidas y deja que
-        el simulador resuelva todo al azar.
-      </p>
-      <button class="btn" id="btn-avanzar-azar">Generar citas al azar (de 5 en 5)</button>
+    <div class="bloque bloque-rapida">
+      <h3>Población rápida</h3>
+      <button class="btn btn-fantasma" id="btn-avanzar-azar">Avance aleatorio ×5</button>
       <div id="mensaje-avance"></div>
     </div>
 
     <div class="bloque">
-      <h3>Historial de citas</h3>
-      <p class="caption">Ordenadas de la más reciente a la más antigua.</p>
+      <h3>Historial</h3>
       <div class="filtros" id="filtros-citas"></div>
       <div class="tabla-wrap" id="tabla-citas"></div>
       <details class="json-expander">
-        <summary>Ver todo el historial del paciente en JSON simple</summary>
+        <summary>JSON simple</summary>
         <pre id="json-simple"></pre>
       </details>
       <details class="json-expander">
-        <summary>Ver todo el historial del paciente en formato HL7 FHIR (simplificado)</summary>
+        <summary>JSON · HL7 FHIR</summary>
         <pre id="json-fhir"></pre>
       </details>
     </div>
@@ -98,63 +95,67 @@
 
   <!-- PESTAÑA: DIAGNÓSTICOS -->
   <section class="tab-panel" id="panel-diagnosticos">
-    <h2>Diagnósticos</h2>
-    <p class="caption">
-      Los diagnósticos se generan automáticamente al atender una cita (ver la pestaña Citas).
-      Acá solo se consultan.
-    </p>
-    <div class="filtros" id="filtros-diagnosticos"></div>
-    <div class="tabla-wrap" id="tabla-diagnosticos"></div>
+    <div class="bloque">
+      <h3>Historial</h3>
+      <p class="caption">Solo consulta — se generan junto con la cita.</p>
+      <div class="filtros" id="filtros-diagnosticos"></div>
+      <div class="tabla-wrap" id="tabla-diagnosticos"></div>
+    </div>
   </section>
 
   <!-- PESTAÑA: FÓRMULAS -->
   <section class="tab-panel" id="panel-formulas">
-    <h2>Fórmulas</h2>
-    <p class="caption">
-      Ordenadas de la más reciente a la más antigua. El estado ya distingue reclamadas
-      (dispensadas, total o parcial), pendientes y vencidas.
-    </p>
-    <div class="filtros" id="filtros-formulas"></div>
-    <div class="tabla-wrap" id="tabla-formulas"></div>
+    <div class="bloque">
+      <h3>Historial</h3>
+      <div class="filtros" id="filtros-formulas"></div>
+      <div class="tabla-wrap" id="tabla-formulas"></div>
+    </div>
 
     <div class="bloque" id="bloque-formulas-pendientes">
-      <h3>Fórmulas pendientes de reclamo</h3>
-      <p class="caption">Cada una con su propia fecha y botón de reclamo, al lado de sus datos.</p>
+      <h3>Pendientes de reclamo</h3>
       <div id="lista-formulas-pendientes"></div>
     </div>
 
-    <div class="bloque">
-      <h3>Población rápida (opcional): reclamar al azar</h3>
-      <p class="caption">Reclama hasta 5 fórmulas pendientes al azar, en la fecha actual del reloj simulado.</p>
-      <button class="btn" id="btn-reclamar-azar">Reclamar medicamentos al azar (de 5 en 5)</button>
+    <div class="bloque bloque-rapida">
+      <h3>Población rápida</h3>
+      <button class="btn btn-fantasma" id="btn-reclamar-azar">Reclamo aleatorio ×5</button>
       <div id="mensaje-reclamo-azar"></div>
     </div>
   </section>
 
   <!-- PESTAÑA: ACTAS -->
   <section class="tab-panel" id="panel-actas">
-    <h2>Actas y reclamos</h2>
-    <p class="caption">
-      Las actas se generan automáticamente cuando se reclama una fórmula (ver la pestaña
-      Fórmulas). Acá solo se consultan.
-    </p>
-    <div class="filtros" id="filtros-actas"></div>
-    <div class="tabla-wrap" id="tabla-actas"></div>
+    <div class="bloque">
+      <div class="bloque-encabezado">
+        <h3>Historial</h3>
+        <button class="btn-recargar" id="btn-recargar-actas" title="Actualizar" aria-label="Actualizar">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <polyline points="21 3 21 9 15 9" />
+          </svg>
+        </button>
+      </div>
+      <p class="caption">Solo consulta — se generan al reclamar una fórmula.</p>
+      <div class="filtros" id="filtros-actas"></div>
+      <div class="tabla-wrap" id="tabla-actas"></div>
+    </div>
   </section>
 
   <!-- PESTAÑA: LIMPIAR -->
   <section class="tab-panel" id="panel-limpiar">
-    <h2>Borrar los datos de un paciente puntual</h2>
-    <p class="caption">Esto solo elimina la información del documento indicado. No afecta a los demás pacientes generados.</p>
-    <div class="fila">
-      <select id="select-documento-borrar"></select>
+    <div class="bloque">
+      <h3>Borrar un paciente</h3>
+      <p class="caption">Elimina solo el documento elegido — no afecta a los demás.</p>
+      <div class="fila">
+        <select id="select-documento-borrar"></select>
+      </div>
+      <label class="checkbox-confirmar">
+        <input type="checkbox" id="check-confirmar-borrar" />
+        <span id="texto-confirmar-borrar">Confirmo que quiero borrar este documento</span>
+      </label>
+      <button class="btn btn-peligro" id="btn-borrar" disabled>Borrar paciente</button>
+      <div id="mensaje-borrar"></div>
     </div>
-    <label class="checkbox-confirmar">
-      <input type="checkbox" id="check-confirmar-borrar" />
-      <span id="texto-confirmar-borrar">Confirmo que quiero borrar TODOS los datos de este documento</span>
-    </label>
-    <button class="btn btn-peligro" id="btn-borrar" disabled>Borrar datos de este paciente</button>
-    <div id="mensaje-borrar"></div>
   </section>
 
   <script src="app.js"></script>

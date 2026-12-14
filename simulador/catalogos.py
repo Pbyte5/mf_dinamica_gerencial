@@ -174,15 +174,6 @@ def medicamentos_para_diagnostico(cie10: str):
     return [m for m in MEDICAMENTOS if cie10 in m["indicado_para"]]
 
 
-def diagnosticos_cronicos():
-    """Devuelve solo los diagnósticos de tipo crónico."""
-    return [d for d in DIAGNOSTICOS if d["tipo"] == "cronico"]
-
-
-def diagnosticos_agudos():
-    """Devuelve solo los diagnósticos de tipo agudo."""
-    return [d for d in DIAGNOSTICOS if d["tipo"] == "agudo"]
-
 
 def diagnosticos_compatibles_con_especialidad(especialidad: str):
     """Devuelve los diagnósticos que un médico de esa especialidad puede formular,

@@ -286,20 +286,6 @@ def get_citas_programadas(documento):
     return [dict(r) for r in rows]
 
 
-def get_diagnosticos_sin_formula(documento):
-    conn = get_conn()
-    rows = conn.execute(
-        """
-        SELECT d.* FROM diagnosticos d
-        JOIN citas c ON c.id = d.cita_id
-        WHERE c.documento = ? AND d.id NOT IN (SELECT diagnostico_id FROM formulas)
-        """,
-        (documento,),
-    ).fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
-
-
 def get_formulas_listas_para_acta(documento, fecha_actual):
     """Fórmulas pendientes cuya fecha objetivo de reclamo ya llegó según el reloj simulado,
     y que todavía no han vencido. Las que tienen fecha_objetivo_reclamo = NULL representan
@@ -371,15 +357,6 @@ def get_diagnosticos_cronicos_previos(documento):
     ).fetchall()
     conn.close()
     return [dict(r) for r in rows]
-
-
-def get_ultima_fecha_cita(documento):
-    conn = get_conn()
-    row = conn.execute(
-        "SELECT MAX(fecha) as ultima FROM citas WHERE documento = ?", (documento,)
-    ).fetchone()
-    conn.close()
-    return row["ultima"] if row and row["ultima"] else None
 
 
 def get_historial_completo(documento):
